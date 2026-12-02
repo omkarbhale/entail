@@ -222,6 +222,18 @@ export class GitHubForge implements Forge {
     return this.#actor(user, "user");
   }
 
+  /** Read from the repo's collaborator permission for the account: `admin` and `write` (which a maintainer reports as) have write access; `read`, `none` and an unknown account do not. */
+  async hasWriteAccess(actor: Actor): Promise<boolean> {
+    if (!GITHUB_USERNAME.test(actor.username)) return false;
+    const path = `repos/${this.setting.path}/collaborators/${encodeURIComponent(actor.username)}/permission`;
+    const response = await this.#get(path, {});
+    if (response.status === 404) return false;
+    this.#ensureOk(response, path, "GET");
+    const body = parseJson(response, this.setting.host, path, "GET");
+    const permission = field(body, "permission", "string", path);
+    return permission === "admin" || permission === "write";
+  }
+
   async project(): Promise<Project> {
     const path = `repos/${this.setting.path}`;
     const repo = await this.#getJson(path);

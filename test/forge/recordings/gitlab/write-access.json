@@ -1,0 +1,111 @@
+{
+  "host": "gitlab.com",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "projects/acme%2Ftally/members/all/1001"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "RateLimit-Limit": "2000",
+          "RateLimit-Remaining": "1980",
+          "RateLimit-Reset": "1794139200"
+        },
+        "body": {
+          "id": 1001,
+          "username": "owner",
+          "state": "active",
+          "access_level": 50,
+          "expires_at": null
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "projects/acme%2Ftally/members/all/1003"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "RateLimit-Limit": "2000",
+          "RateLimit-Remaining": "1980",
+          "RateLimit-Reset": "1794139200"
+        },
+        "body": {
+          "id": 1003,
+          "username": "executor",
+          "state": "active",
+          "access_level": 30,
+          "expires_at": null
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "projects/acme%2Ftally/members/all/1002"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "RateLimit-Limit": "2000",
+          "RateLimit-Remaining": "1980",
+          "RateLimit-Reset": "1794139200"
+        },
+        "body": {
+          "id": 1002,
+          "username": "reporter",
+          "state": "active",
+          "access_level": 20,
+          "expires_at": null
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "projects/acme%2Ftally/members/all/1099"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "RateLimit-Limit": "2000",
+          "RateLimit-Remaining": "1980",
+          "RateLimit-Reset": "1794139200"
+        },
+        "body": {
+          "id": 1099,
+          "username": "stranger",
+          "state": "active",
+          "access_level": 10,
+          "expires_at": null
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "projects/acme%2Ftally/members/all/1100"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json",
+          "RateLimit-Limit": "2000",
+          "RateLimit-Remaining": "1980",
+          "RateLimit-Reset": "1794139200"
+        },
+        "body": {
+          "message": "404 Not found"
+        }
+      }
+    }
+  ]
+}

@@ -154,6 +154,8 @@ export interface RepoSettingsChange {
   drift?: boolean;
   /** How often that check runs, in whole days, or null for the default. */
   driftEveryDays?: number | null;
+  /** Whether an outsider's issue waits for the owner's confirmation and an outsider's `/entail` comment is ignored. */
+  outsiderGate?: boolean;
   /** The generic criteria every PR in the repo must meet; empty or null clears them. */
   genericCriteria?: string[];
   /** A collaborator to allow to answer board items for the repo, and one to take the permission from, by name. Only the owner changes these. */
@@ -175,7 +177,7 @@ export const GENERIC_CRITERIA_LIMIT = { count: 20, length: 500 } as const;
 export function checkSettingsChange(change: Record<string, unknown>): RepoSettingsChange {
   const checked: RepoSettingsChange = {};
   for (const key of Object.keys(change)) {
-    if (!["confirm", "model", "effort", "baseBranch", "pin", "unpin", "drift", "driftEveryDays", "genericCriteria", "allow", "disallow"].includes(key)) throw new OwnerError(400, `no setting named ${key}`);
+    if (!["confirm", "model", "effort", "baseBranch", "pin", "unpin", "drift", "driftEveryDays", "outsiderGate", "genericCriteria", "allow", "disallow"].includes(key)) throw new OwnerError(400, `no setting named ${key}`);
   }
   if (change.confirm !== undefined) {
     if (typeof change.confirm !== "boolean") throw new OwnerError(400, "confirm is true or false");
@@ -203,6 +205,10 @@ export function checkSettingsChange(change: Record<string, unknown>): RepoSettin
   if (change.drift !== undefined) {
     if (typeof change.drift !== "boolean") throw new OwnerError(400, "drift is true or false");
     checked.drift = change.drift;
+  }
+  if (change.outsiderGate !== undefined) {
+    if (typeof change.outsiderGate !== "boolean") throw new OwnerError(400, "outsiderGate is true or false");
+    checked.outsiderGate = change.outsiderGate;
   }
   if (change.driftEveryDays !== undefined) {
     const days = change.driftEveryDays;
@@ -236,6 +242,7 @@ export function changeRepoSettings(dataDirectory: string, repoText: string, by: 
   if (change.baseBranch !== undefined && change.baseBranch !== state.baseBranch) changed.baseBranch = change.baseBranch;
   if (change.drift !== undefined && change.drift !== state.drift) changed.drift = change.drift;
   if (change.driftEveryDays !== undefined && change.driftEveryDays !== state.driftEveryDays) changed.driftEveryDays = change.driftEveryDays;
+  if (change.outsiderGate !== undefined && change.outsiderGate !== state.outsiderGate) changed.outsiderGate = change.outsiderGate;
   // The pins file is the one record of the pins, edited by hand as well; a topic
   // already (or no longer) in it changes nothing and is not logged.
   const pins: { pinned?: string; unpinned?: string } = {};
@@ -433,7 +440,8 @@ export function callView(repo: string, entry: CallEntry, status: CallStatus, ent
     model: entry.model,
     effort: entry.effort,
     costUsd: entry.costUsd,
-    confirmMode: entry.confirm,
+    confirmMode: entry.confirm && entry.outsider !== true,
+    outsider: entry.outsider === true,
     status: status.status,
     settledBy: "action" in status ? status.action : null,
     posted: acted?.type === "acted" ? { url: acted.comment.url, closed: acted.closed } : null,
@@ -494,6 +502,7 @@ export function landingView(repo: string, entry: LandingEntry, status: CallStatu
     effort: entry.effort,
     costUsd: entry.costUsd,
     confirmMode: entry.confirm,
+    outsider: false,
     status: status.status,
     settledBy,
     posted: acted === undefined ? null : { url: acted.comment.url, closed: acted.closed },
@@ -1493,6 +1502,7 @@ export function formatLog(items: readonly LogItem[], options: { repoColumn: bool
             entry.baseBranch === undefined ? null : `base branch ${entry.baseBranch ?? `the default (${forgeTitle(item.repo)}'s)`}`,
             entry.drift === undefined ? null : `drift check ${entry.drift ? "on" : "off"}`,
             entry.driftEveryDays === undefined ? null : `drift check every ${entry.driftEveryDays === null ? `the default ${DEFAULT_DRIFT_EVERY_DAYS}` : entry.driftEveryDays} days`,
+            entry.outsiderGate === undefined ? null : `outsider gate ${entry.outsiderGate ? "on" : "off"}`,
             entry.genericCriteria === undefined ? null : entry.genericCriteria.length === 0 ? "no generic criteria" : `generic criteria: ${entry.genericCriteria.map((text) => `"${text}"`).join("; ")}`,
           ].filter((change) => change !== null);
           if (changes.length > 0) lines.push(`${at}  ${where(null) || item.repo}  ${entry.by} set ${changes.join(", ")}`);

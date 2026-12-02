@@ -71,6 +71,9 @@ const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/;
 /** A namespace path and project name, with any depth of subgroups. */
 const PROJECT_PATH = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/;
 /** A GitLab username: letters, digits, `_`, `.` and `-`, starting with a letter, digit or `_`. */
+/** GitLab's access level for a Developer, the lowest that can push. */
+const GITLAB_DEVELOPER = 30;
+
 const GITLAB_USERNAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/;
 
 interface GitLabCursor {
@@ -150,6 +153,16 @@ export class GitLabForge implements Forge {
     if (!Array.isArray(users)) throw this.#malformed(200, path, "expected a list");
     const found = users.find((user) => isObject(user) && typeof user.username === "string" && user.username.toLowerCase() === username.toLowerCase());
     return found === undefined ? null : this.#actor(found, "user");
+  }
+
+  /** Read from the project's members with inherited access counted: Developer (30) and above can write; no membership, or a lower level, cannot. */
+  async hasWriteAccess(actor: Actor): Promise<boolean> {
+    const path = `${this.#projectRef}/members/all/${pathNumber(actor.id)}`;
+    const response = await this.#get(path);
+    if (response.status === 404) return false;
+    this.#ensureOk(response, path, "GET");
+    const member = parseJson(response, this.setting.host, path, "GET");
+    return this.#field(member, "access_level", "number", path) >= GITLAB_DEVELOPER;
   }
 
   async project(): Promise<Project> {

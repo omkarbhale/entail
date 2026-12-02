@@ -232,6 +232,12 @@ describe("Waiting", () => {
     expect(await screen.findByText("re-judged after an edit")).toBeTruthy();
   });
 
+  it("marks a call held because its author is an outsider", async () => {
+    fakeApi({ waiting: { items: [aCall({ outsider: true, confirmMode: false })], held: [], actedAlone: { count: 0, repos: [] } } });
+    renderBoard();
+    expect(await screen.findByText("held: outsider's issue")).toBeTruthy();
+  });
+
   it("is driven from the keyboard: j moves, c confirms, o overrides, Esc cancels, and 2 goes to the log", async () => {
     const first = aCall({ id: 21, issue: { number: 1, title: "First", url: "u", author: "r" }, waitingSince: "2026-11-01T00:00:00Z" });
     const second = aCall({ id: 22, issue: { number: 2, title: "Second", url: "u", author: "r" }, waitingSince: "2026-11-02T00:00:00Z" });

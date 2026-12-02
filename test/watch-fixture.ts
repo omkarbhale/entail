@@ -417,6 +417,14 @@ export class FakeForge implements WatchForge {
     return this.reopeners.get(number) ?? null;
   }
 
+  /** The accounts, by id, the forge reports as having no write access; every other account has it. */
+  readonly outsiders = new Set<number>();
+
+  async hasWriteAccess(actor: Actor): Promise<boolean> {
+    this.#check();
+    return !this.outsiders.has(actor.id);
+  }
+
   /** The account the owner's CLI is logged in as. */
   async currentActor(): Promise<Actor | null> {
     return this.account(OWNER_ACCOUNT.id, OWNER_ACCOUNT.username);

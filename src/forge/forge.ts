@@ -370,6 +370,15 @@ export interface Forge {
    */
   actorByUsername(username: string): Promise<Actor | null>;
 
+  /**
+   * Whether the forge reports `actor` as having write access to the repo, as
+   * its owner, an admin, a maintainer or a writer on GitHub and a Developer or
+   * above on GitLab (counting access inherited from a group). It is read from
+   * the forge each time and never taken from what the account's text says.
+   * An account the forge does not know in the repo has none.
+   */
+  hasWriteAccess(actor: Actor): Promise<boolean>;
+
   /** The repo's numeric project id, its default branch and the base branch entail works against. */
   project(): Promise<Project>;
 

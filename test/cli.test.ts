@@ -101,7 +101,7 @@ test("from the command line the owner sets their name, reads what waits, confirm
   });
 
   assert.equal(await main(["settings", "acme/tally", "--confirm", "off", "--model", "default"]), 0);
-  assert.equal(out.pop(), "acme/tally: confirm mode off, model claude-opus-5-5 (default), effort medium (default), base branch GitHub's default branch (default), drift check off, no generic criteria");
+  assert.equal(out.pop(), "acme/tally: confirm mode off, model claude-opus-5-5 (default), effort medium (default), base branch GitHub's default branch (default), drift check off, outsider gate on, no generic criteria");
   assert.equal(await main(["settings", "acme/tally", "--criterion", "Tests were added or run", "--criterion", "Docs were updated"]), 0);
   assert.match(out.pop()!, /generic criteria: "Tests were added or run"; "Docs were updated"$/u);
   assert.equal(await main(["repos"]), 0);
@@ -113,17 +113,24 @@ test("from the command line the owner sets their name, reads what waits, confirm
   assert.equal(await main(["repos"]), 0);
   assert.match(out.pop()!, /^acme\/tally: confirm mode off, claude-opus-5-5 \(default\) at medium effort \(default\); 1 calls, 1 waiting on you$/u);
   assert.equal(await main(["settings", "acme/tally", "--base", "develop"]), 0);
-  assert.equal(out.pop(), "acme/tally: confirm mode off, model claude-opus-5-5 (default), effort medium (default), base branch develop, drift check off, no generic criteria");
+  assert.equal(out.pop(), "acme/tally: confirm mode off, model claude-opus-5-5 (default), effort medium (default), base branch develop, drift check off, outsider gate on, no generic criteria");
   assert.equal(await main(["repos"]), 0);
   assert.match(out.pop()!, /^acme\/tally: confirm mode off, claude-opus-5-5 \(default\) at medium effort \(default\), base branch develop; 1 calls, 1 waiting on you$/u);
   assert.equal(await main(["settings", "acme/tally", "--base", "a..b"]), 2, "a branch git would refuse is refused");
   assert.equal(await main(["settings", "--base", "develop"]), 2, "the base branch is a setting of one repo");
   assert.equal(await main(["settings", "acme/tally", "--base", "default"]), 0);
-  assert.equal(out.pop(), "acme/tally: confirm mode off, model claude-opus-5-5 (default), effort medium (default), base branch GitHub's default branch (default), drift check off, no generic criteria");
+  assert.equal(out.pop(), "acme/tally: confirm mode off, model claude-opus-5-5 (default), effort medium (default), base branch GitHub's default branch (default), drift check off, outsider gate on, no generic criteria");
+  assert.equal(await main(["settings", "acme/tally", "--outsider-gate", "off"]), 0);
+  assert.match(out.pop()!, /outsider gate off, /u);
+  assert.equal(await main(["repos"]), 0);
+  assert.match(out.pop()!, /, outsider gate off; /u);
+  assert.equal(await main(["settings", "acme/tally", "--outsider-gate", "maybe"]), 2);
+  assert.equal(await main(["settings", "--outsider-gate", "on"]), 2, "the gate is a setting of one repo");
+  assert.equal(await main(["settings", "acme/tally", "--outsider-gate", "on"]), 0);
   assert.equal(await main(["settings", "acme/tally", "--drift", "on"]), 0);
-  assert.equal(out.pop(), "acme/tally: confirm mode off, model claude-opus-5-5 (default), effort medium (default), base branch GitHub's default branch (default), drift check on, every 7 days (default), no generic criteria");
+  assert.equal(out.pop(), "acme/tally: confirm mode off, model claude-opus-5-5 (default), effort medium (default), base branch GitHub's default branch (default), drift check on, every 7 days (default), outsider gate on, no generic criteria");
   assert.equal(await main(["settings", "acme/tally", "--drift-every", "3"]), 0);
-  assert.match(out.pop()!, /drift check on, every 3 days, no generic criteria$/u);
+  assert.match(out.pop()!, /drift check on, every 3 days, outsider gate on, no generic criteria$/u);
   assert.equal(await main(["repos"]), 0);
   assert.match(out.pop()!, /, drift check every 3 days; 1 calls, 1 waiting on you$/u);
   assert.equal(await main(["settings", "acme/tally", "--drift-every", "weekly"]), 2, "the interval is a whole number of days");
@@ -131,7 +138,7 @@ test("from the command line the owner sets their name, reads what waits, confirm
   assert.equal(await main(["settings", "acme/tally", "--drift", "maybe"]), 2);
   assert.equal(await main(["settings", "--drift", "on"]), 2, "the drift check is a setting of one repo");
   assert.equal(await main(["settings", "acme/tally", "--drift-every", "default", "--drift", "off"]), 0);
-  assert.match(out.pop()!, /drift check off, no generic criteria$/u);
+  assert.match(out.pop()!, /drift check off, outsider gate on, no generic criteria$/u);
   assert.equal(await main(["settings", "acme/tally", "--pin", "src/billing/", "--pin", "pricing"]), 0);
   assert.equal(out.pop(), "pins: src/billing/; pricing");
   assert.equal(await main(["settings", "acme/tally", "--unpin", "src/billing/"]), 0);
@@ -370,5 +377,5 @@ test("from the command line the owner allows a collaborator, who answers under t
   assert.equal(await main(["calls", "acme/tally"]), 0);
   assert.match(out.join("\n"), /ANSWERED by Sam \(a collaborator\): go/u);
   assert.equal(await main(["settings", "acme/tally", "--disallow", "Sam"]), 0);
-  assert.equal(out.pop(), "acme/tally: confirm mode on, model claude-opus-5-5 (default), effort high (default), base branch GitHub's default branch (default), drift check off, no generic criteria", "no collaborators are listed once they are all removed");
+  assert.equal(out.pop(), "acme/tally: confirm mode on, model claude-opus-5-5 (default), effort high (default), base branch GitHub's default branch (default), drift check off, outsider gate on, no generic criteria", "no collaborators are listed once they are all removed");
 });

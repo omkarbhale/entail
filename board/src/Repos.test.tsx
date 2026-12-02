@@ -133,6 +133,27 @@ describe("Repos", () => {
     await waitFor(() => expect(api.sent(/PATCH/u)[1]!.body).toEqual({ drift: false }));
   });
 
+  it("turns a repo's outsider gate off and on, saying what each does", async () => {
+    const api = fakeApi();
+    api.route((method, path, body) => {
+      if (method === "PATCH" && path === "/api/repos/omkarbhale/entail") {
+        api.state.repos = [aRepo({ outsiderGate: body.outsiderGate === true })];
+        return { status: 200, body: {} };
+      }
+      return undefined;
+    });
+    renderBoard("#/repos");
+    const select = (await screen.findByRole("combobox", { name: "Outsiders' issues" })) as HTMLSelectElement;
+    expect(select.value).toBe("wait");
+    expect(screen.getByText(/waits for your confirmation even with confirm mode off/u)).toBeTruthy();
+    await userEvent.selectOptions(select, "Handle automatically");
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    expect(api.sent(/PATCH/u)[0]!.body).toEqual({ outsiderGate: false });
+    expect(await screen.findByText(/a go can start work and its PR can merge without you/u)).toBeTruthy();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Outsiders' issues" }), "Wait for me");
+    await waitFor(() => expect(api.sent(/PATCH/u)[1]!.body).toEqual({ outsiderGate: true }));
+  });
+
   it("shows an interval set from the CLI that the board has no choice for, and a check that gave no answer", async () => {
     const api = fakeApi();
     api.state.repos = [aRepo({ drift: true, driftEveryDays: 3, driftCheck: { nextAt: null, last: { state: "failed", at: new Date(Date.now() - 7_200_000).toISOString(), reason: "timed out" } } })];

@@ -32,6 +32,7 @@ import { RecordedTransport, type Recording } from "./recorded-transport.ts";
 export type Scenario =
   | "actor"
   | "user-lookup"
+  | "write-access"
   | "logged-out"
   | "project"
   | "changes"
@@ -164,6 +165,15 @@ export function forgeContract(subject: ForgeContractSubject): void {
       const forge = forgeFor(t, "user-lookup");
       assert.deepEqual(await forge.actorByUsername("executor"), actor({ id: 1003, username: "executor" }));
       assert.equal(await forge.actorByUsername("nobody-here"), null);
+    });
+
+    test("write access is read from the forge for an account: an owner, an admin, a maintainer or a writer has it; a reader, a guest and a stranger do not", async (t) => {
+      const forge = forgeFor(t, "write-access");
+      assert.equal(await forge.hasWriteAccess(actor(OWNER)), true, "the owner");
+      assert.equal(await forge.hasWriteAccess(actor({ id: 1003, username: "executor" })), true, "a writer");
+      assert.equal(await forge.hasWriteAccess(actor({ id: 1002, username: "reporter" })), false, "a reader");
+      assert.equal(await forge.hasWriteAccess(actor({ id: 1099, username: "stranger" })), false, "a stranger");
+      assert.equal(await forge.hasWriteAccess(actor({ id: 1100, username: "ghost" })), false, "an account the forge has no record of in the repo");
     });
 
     test("a CLI that reports no login gives no actor, and reads fail as logged out", async (t) => {

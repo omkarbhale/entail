@@ -164,6 +164,8 @@ export interface CallView {
   effort: EffortName;
   costUsd: number | null;
   confirmMode: boolean;
+  /** Set when the call waits for the owner because the issue's author is an outsider, though confirm mode is off. */
+  outsider: boolean;
   status: CallStatusName;
   settledBy: ActionView | null;
   posted: { url: string; closed: boolean } | null;
@@ -342,6 +344,8 @@ export interface RepoView {
   drift: boolean;
   /** How often, in days, or null for the default. */
   driftEveryDays: number | null;
+  /** Whether a call on an outsider's issue waits for the owner's confirmation whatever the confirm mode, and an outsider's `/entail` comment is ignored. */
+  outsiderGate: boolean;
   /** The repo's drift check: when the next is due and how the last ended; null while it is off and none was made. */
   driftCheck: DriftCheckView | null;
   /** A suggestion run in flight for the repo, or how the last one ended; null when none was asked for. */

@@ -81,7 +81,7 @@ const USAGE = `usage:
   entail enroll <owner/repo> [--no-confirm] [--since <time>]
   entail unenroll <owner/repo>
   entail repos [--all] [--json]
-  entail settings [<owner/repo>] [--confirm on|off] [--model <model>|default] [--effort <level>|default] [--base <branch>|default] [--drift on|off] [--drift-every <days>|default] [--pin <topic>]... [--unpin <topic>]... [--criterion <text>... |none] [--allow <name>]... [--disallow <name>]... [--owner <name>] [--notice <command>|none] [--start <command>|none] [--send-back <command>|none] [--backup <git remote url>|none]
+  entail settings [<owner/repo>] [--confirm on|off] [--model <model>|default] [--effort <level>|default] [--base <branch>|default] [--drift on|off] [--drift-every <days>|default] [--outsider-gate on|off] [--pin <topic>]... [--unpin <topic>]... [--criterion <text>... |none] [--allow <name>]... [--disallow <name>]... [--owner <name>] [--notice <command>|none] [--start <command>|none] [--send-back <command>|none] [--backup <git remote url>|none]
   entail backup status
   entail restore <git remote url>
   entail run [--once] [--dry-run] [--interval <seconds>] [--port <n>]
@@ -116,7 +116,11 @@ settings   with a repo, its confirm mode, model and effort ("default" uses the o
            vision on, follows and merges PRs into and diffs them against ("default" is
            the forge's default branch), whether entail checks the work merged into it
            against the vision on a schedule (--drift on|off, off until you turn it on;
-           --drift-every <days>|default, ${DEFAULT_DRIFT_EVERY_DAYS} days by default), and its
+           --drift-every <days>|default, ${DEFAULT_DRIFT_EVERY_DAYS} days by default), whether
+           an outsider's issue (an author the forge does not report as owner or writer, and
+           you did not allow as a collaborator) waits for your confirmation whatever the
+           confirm mode and an outsider's /entail comment is ignored (--outsider-gate
+           on|off, on until you turn it off), and its
            pins: --pin adds a topic and --unpin takes one
            out of the repo's pins file, each logged with your name, and the pins are listed
            ("anything touching a pinned topic comes to you"; the file also takes hand edits);
@@ -432,7 +436,7 @@ function reposCommand(args: string[]): number {
     for (const repo of repos) {
       const own = (value: string | null) => (value === null ? " (default)" : "");
       console.log(
-        `${repo.repo}${repo.enrolled ? "" : " (not enrolled)"}: confirm mode ${repo.confirm ? "on" : "off"}, ${repo.uses.model}${own(repo.model)} at ${repo.uses.effort} effort${own(repo.effort)}${repo.baseBranch === null ? "" : `, base branch ${repo.baseBranch}`}${repo.drift ? `, drift check every ${driftEveryDays(repo)} days` : ""}${repo.genericCriteria.length === 0 ? "" : `, ${repo.genericCriteria.length} generic criteri${repo.genericCriteria.length === 1 ? "on" : "a"}`}; ${repo.calls} calls, ${repo.waiting} waiting on you` +
+        `${repo.repo}${repo.enrolled ? "" : " (not enrolled)"}: confirm mode ${repo.confirm ? "on" : "off"}, ${repo.uses.model}${own(repo.model)} at ${repo.uses.effort} effort${own(repo.effort)}${repo.baseBranch === null ? "" : `, base branch ${repo.baseBranch}`}${repo.drift ? `, drift check every ${driftEveryDays(repo)} days` : ""}${repo.outsiderGate ? "" : ", outsider gate off"}${repo.genericCriteria.length === 0 ? "" : `, ${repo.genericCriteria.length} generic criteri${repo.genericCriteria.length === 1 ? "on" : "a"}`}; ${repo.calls} calls, ${repo.waiting} waiting on you` +
           (repo.checked > 0 ? `; you confirmed ${repo.agreed} of the ${repo.checked} calls you checked` : ""),
       );
     }
@@ -458,6 +462,7 @@ async function settingsCommand(args: string[]): Promise<number> {
     unpin: { type: "string", multiple: true },
     drift: { type: "string" },
     "drift-every": { type: "string" },
+    "outsider-gate": { type: "string" },
     criterion: { type: "string", multiple: true },
     allow: { type: "string", multiple: true },
     disallow: { type: "string", multiple: true },
@@ -490,6 +495,10 @@ async function settingsCommand(args: string[]): Promise<number> {
       if (days !== null && !/^\d+$/u.test(values["drift-every"])) throw new UsageError("--drift-every is a whole number of days, or default");
       change.driftEveryDays = days;
     }
+    if (values["outsider-gate"] !== undefined) {
+      if (values["outsider-gate"] !== "on" && values["outsider-gate"] !== "off") throw new UsageError("--outsider-gate is on or off");
+      change.outsiderGate = values["outsider-gate"] === "on";
+    }
     if (values.criterion !== undefined) {
       if (values.criterion.includes("none") && values.criterion.length > 1) throw new UsageError("--criterion none clears the generic criteria; it cannot be given beside others");
       change.genericCriteria = values.criterion.length === 1 && values.criterion[0] === "none" ? [] : values.criterion;
@@ -507,7 +516,7 @@ async function settingsCommand(args: string[]): Promise<number> {
     if (state === undefined) throw new Error(`${repo} has never been enrolled`);
     const settings = settingsIn(dataDirectory);
     console.log(
-      `${repo}: confirm mode ${state.confirm ? "on" : "off"}, model ${state.model ?? `${settings.model} (default)`}, effort ${state.effort ?? `${settings.effort} (default)`}, base branch ${state.baseBranch ?? `${forgeTitle(repo)}'s default branch (default)`}, drift check ${state.drift ? `on, every ${driftEveryDays(state)} days${state.driftEveryDays === null ? " (default)" : ""}` : "off"}, ${
+      `${repo}: confirm mode ${state.confirm ? "on" : "off"}, model ${state.model ?? `${settings.model} (default)`}, effort ${state.effort ?? `${settings.effort} (default)`}, base branch ${state.baseBranch ?? `${forgeTitle(repo)}'s default branch (default)`}, drift check ${state.drift ? `on, every ${driftEveryDays(state)} days${state.driftEveryDays === null ? " (default)" : ""}` : "off"}, outsider gate ${state.outsiderGate ? "on" : "off"}, ${
         state.genericCriteria.length === 0 ? "no generic criteria" : `generic criteria: ${state.genericCriteria.map((text) => `"${text}"`).join("; ")}`
       }`,
     );
@@ -520,6 +529,7 @@ async function settingsCommand(args: string[]): Promise<number> {
   if (values.pin !== undefined || values.unpin !== undefined) throw new UsageError("--pin and --unpin are for one repo: name it");
   if (values.base !== undefined) throw new UsageError("--base is a setting of one repo: name it");
   if (values.drift !== undefined || values["drift-every"] !== undefined) throw new UsageError("--drift and --drift-every are settings of one repo: name it");
+  if (values["outsider-gate"] !== undefined) throw new UsageError("--outsider-gate is a setting of one repo: name it");
   if (values.criterion !== undefined) throw new UsageError("--criterion is a setting of one repo: name it");
   const change: Record<string, unknown> = {};
   for (const key of ["owner", "model", "effort"] as const) if (values[key] !== undefined) change[key] = values[key];

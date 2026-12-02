@@ -206,6 +206,7 @@ function RepoCard({ repo, settings, showRepo }: { repo: RepoView; settings: Sett
       </div>
       <BaseBranch repo={repo} />
       <DriftCheck repo={repo} now={now} />
+      <OutsiderGate repo={repo} />
       <GenericCriteria repo={repo} />
       <SuggestWork repo={repo} now={now} showLog={() => showRepo(repo.repo, "log")} />
       <div className="rrow">
@@ -489,6 +490,35 @@ function DriftCheck({ repo, now }: { repo: RepoView; now: number }) {
         <span className="small muted">
           {repo.drift ? "entail checks the work merged since the last check against the vision, and files each drift as an issue." : "entail does not check merged work against the vision unless you turn this on."}
           {last === null ? null : last.state === "failed" ? ` The last check gave no answer ${ago(last.at, now)}.` : last.skipped !== null ? ` The last check ${ago(last.at, now)} had nothing to check.` : ` The last check ${ago(last.at, now)} found ${last.found === 0 ? "no drift" : `${last.found} drift${last.found === 1 ? "" : "s"}, ${last.filed} filed`}.`}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Whether an outsider's issue waits for the owner's confirmation whatever the
+ * confirm mode, and an outsider's `/entail` comment is ignored. An outsider is
+ * an author the forge does not report as the owner or as able to write in the
+ * repo, and who is not a collaborator the owner allowed. On until turned off.
+ */
+function OutsiderGate({ repo }: { repo: RepoView }) {
+  const gate = useSave((change: { outsiderGate: boolean }) => api.changeRepo(repo.repo, change));
+  return (
+    <div className="rrow">
+      <label className="lbl" htmlFor={`outsider-gate-${repo.repo}`}>
+        Outsiders' issues
+      </label>
+      <span className="val">
+        <select id={`outsider-gate-${repo.repo}`} value={repo.outsiderGate ? "wait" : "auto"} onChange={(event) => gate.mutation.mutate({ outsiderGate: event.target.value === "wait" })} disabled={gate.mutation.isPending}>
+          <option value="wait">Wait for me</option>
+          <option value="auto">Handle automatically</option>
+        </select>
+        <Saved pending={gate.mutation.isPending} saved={gate.saved} />
+        <span className="small muted">
+          {repo.outsiderGate
+            ? "A call on an issue by someone without write access (and not a collaborator you allowed) waits for your confirmation even with confirm mode off, and their /entail comments are ignored."
+            : "entail handles issues and /entail comments from anyone as it does your own: a go can start work and its PR can merge without you."}
         </span>
       </span>
     </div>

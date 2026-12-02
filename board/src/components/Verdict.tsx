@@ -45,6 +45,14 @@ export function Meta({ item, now }: { item: CallView; now: number }) {
       )}
       <span className="sep">·</span>
       <span>{filed !== undefined && item.pr === null ? `filed ${ago(filed, now)}` : `judged ${ago(item.judgedAt, now)}`}</span>
+      {item.outsider && (
+        <>
+          <span className="sep">·</span>
+          <span className="tag" title={`${item.issue?.author ?? "The author"} has no write access in the repo and is not a collaborator you allowed, so entail holds its call for you even with confirm mode off. Turn the outsider gate off on the Repos page to handle outsiders' issues automatically.`}>
+            held: outsider's issue
+          </span>
+        </>
+      )}
       {item.recheck !== null ? (
         <>
           <span className="sep">·</span>

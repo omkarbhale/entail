@@ -236,6 +236,7 @@ const FREE_ENDPOINTS = [
   /^projects\/[^/?]+\/issues\/\d+\/resource_state_events\?/,
   /^projects\/[^/?]+\/(issues|merge_requests)\/\d+\/notes(\?|$)/,
   /^projects\/[^/?]+\/labels(\/[^/?]+)?$/,
+  /^projects\/[^/?]+\/members\/all\/\d+$/,
   /^projects\/[^/?]+\/merge_requests\?/,
   /^projects\/[^/?]+\/merge_requests\/\d+(\/merge|\?with_merge_status_recheck=true)?$/,
   /^projects\/[^/?]+\/merge_requests\/\d+\/closes_issues\?/,

@@ -66,6 +66,8 @@ export interface SettingsEntry extends EntryBase, ByOwner {
   unpinned?: string;
   drift?: boolean;
   driftEveryDays?: number | null;
+  /** Whether an outsider's issue waits for the owner's confirmation and an outsider's `/entail` comment is ignored. */
+  outsiderGate?: boolean;
   /** The repo's generic criteria, replacing the earlier ones; empty clears them. */
   genericCriteria?: string[];
   /** A collaborator the owner allowed to answer board items for the repo with this change, by name. Only the owner's settings change carries it. */
@@ -126,8 +128,10 @@ export interface CallEntry extends EntryBase {
   /** The base branch's commit the repo was read at. */
   sha: string;
   call: IssueCall;
-  /** Whether the repo was in confirm mode, so a go or no waits for the owner. */
+  /** Whether the call waits for the owner: the repo was in confirm mode, or the issue's author is an outsider (see `outsider`). */
   confirm: boolean;
+  /** Set when the call waits for the owner because the issue's author is an outsider: not the owner, not allowed to write in the repo by the forge, and not a collaborator the owner allowed. */
+  outsider?: true;
   /** Set when the run was made on the owner's word; the posted call is then the owner's. */
   owner: OwnerWord | null;
   model: string;
@@ -949,6 +953,12 @@ export interface RepoState {
   /** How often that check runs, in days, or null for the default. */
   driftEveryDays: number | null;
   /**
+   * Whether a call on an outsider's issue waits for the owner's confirmation
+   * whatever the confirm mode, and an outsider's `/entail` comment is ignored.
+   * On until the owner turns it off.
+   */
+  outsiderGate: boolean;
+  /**
    * What every PR in the repo must satisfy whatever its ticket: checked at
    * landing beside the ticket's own criteria and shown on every go. Empty
    * when the owner set none, and then landing is as it always was.
@@ -972,7 +982,7 @@ export function byCollaborator(action: OwnerAction): boolean {
 }
 
 export function repoState(repo: string, entries: readonly Entry[]): RepoState {
-  const state: RepoState = { repo, enrolled: false, since: null, confirm: true, model: null, effort: null, baseBranch: null, drift: false, driftEveryDays: null, genericCriteria: [], collaborators: [], vision: null };
+  const state: RepoState = { repo, enrolled: false, since: null, confirm: true, model: null, effort: null, baseBranch: null, drift: false, driftEveryDays: null, outsiderGate: true, genericCriteria: [], collaborators: [], vision: null };
   for (const entry of entries) {
     if (entry.type === "enrolled") {
       state.enrolled = true;
@@ -987,6 +997,7 @@ export function repoState(repo: string, entries: readonly Entry[]): RepoState {
       if (entry.baseBranch !== undefined) state.baseBranch = entry.baseBranch;
       if (entry.drift !== undefined) state.drift = entry.drift;
       if (entry.driftEveryDays !== undefined) state.driftEveryDays = entry.driftEveryDays;
+      if (entry.outsiderGate !== undefined) state.outsiderGate = entry.outsiderGate;
       if (entry.genericCriteria !== undefined) state.genericCriteria = entry.genericCriteria;
       if (entry.disallowed !== undefined) state.collaborators = state.collaborators.filter((name) => !sameName(name, entry.disallowed!));
       if (entry.allowed !== undefined && !state.collaborators.some((name) => sameName(name, entry.allowed!))) state.collaborators.push(entry.allowed);

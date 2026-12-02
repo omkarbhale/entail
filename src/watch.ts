@@ -13,6 +13,7 @@ import {
   RateLimitedError,
   requiredChecksReported,
   sameActor,
+  type Actor,
   type Change,
   type Forge,
   type Issue,
@@ -59,6 +60,7 @@ import {
   type ReopenedEntry,
   genericCriterion,
   repoState,
+  sameName,
   SEND_BACK_LIMIT,
   JUDGMENT_ATTEMPTS,
   sendBacksPosted,
@@ -164,6 +166,7 @@ export type WatchForge = Pick<
   | "reopenIssue"
   | "reopenedBy"
   | "currentActor"
+  | "hasWriteAccess"
   | "pullRequest"
   | "openPullRequests"
   | "linkedIssues"
@@ -333,6 +336,7 @@ async function passRepo(options: PassOptions, state: RepoState, entries: Entry[]
     forge,
     reading: () => (reading ??= options.reader(repo, forge)),
     failure: null,
+    standing: standingReader(state, forge),
   };
   const planned: Entry[] = [];
   const record = (entry: NewEntry): Entry => {
@@ -349,6 +353,7 @@ async function passRepo(options: PassOptions, state: RepoState, entries: Entry[]
   const judgedNow = new Set<number>();
   const current = () => [...readLog(options.dataDirectory, repo), ...planned];
   const works = issueWork(fresh, entries, state);
+  if (options.actOnly !== true && state.outsiderGate) await ignoreOutsiderMentions(context, works, fresh);
   if (options.actOnly !== true) {
     for (const number of await heldToWeigh(forge, heldIssues(entries), fresh, works)) works.push({ number, issue: null, mentions: [] });
     // A reopen no call answers yet, such as one whose judgment gave none, is weighed again though the issue did not change.
@@ -781,6 +786,35 @@ async function askAboutReopen(context: JudgeContext, issue: Issue, reopen: Reope
   };
 }
 
+/**
+ * Takes the `/entail` comments of outsiders out of the work: they trigger no
+ * run. Each is logged with the reason, and an issue left with nothing to
+ * weigh is dropped from the work.
+ */
+async function ignoreOutsiderMentions(context: JudgeContext, works: IssueWork[], changes: readonly Change[]): Promise<void> {
+  const { options, state } = context;
+  const authors = new Map<number, Actor>();
+  for (const change of changes) if (change.kind === "issue-comment") authors.set(change.comment.id, change.comment.author);
+  for (const work of works) {
+    const kept: Mention[] = [];
+    for (const mention of work.mentions) {
+      const author = authors.get(mention.id);
+      const standing = author === undefined ? null : await context.standing(author);
+      if (standing === null || standing.insider) {
+        kept.push(mention);
+        continue;
+      }
+      options.log?.info("outsider-mention-ignored", { repo: state.repo, issue: work.number, comment: mention.url, author: mention.author, reason: standing.why });
+      options.print(`${state.repo}#${work.number}: ignored the /entail comment of ${mention.author}, an outsider (${standing.why}); the outsider gate is on for this repo`);
+    }
+    work.mentions = kept;
+  }
+  for (let index = works.length - 1; index >= 0; index--) {
+    const work = works[index]!;
+    if (work.issue === null && work.mentions.length === 0) works.splice(index, 1);
+  }
+}
+
 /** The issues a batch of changes asks to weigh: each changed issue, and each issue with a new `/entail` mention. */
 function issueWork(changes: readonly Change[], entries: readonly Entry[], state: RepoState): IssueWork[] {
   const judged = judgedMentions(entries);
@@ -825,6 +859,38 @@ interface JudgeContext {
   reading: () => Promise<RepoReading>;
   /** The last step of this check that failed, if one did. */
   failure: RepoFailure | null;
+  /** Whether an account is one of the repo's own people or an outsider, read from the forge and the owner's settings once per account in a pass. */
+  standing: (actor: Actor) => Promise<Standing>;
+}
+
+/** Whether an account counts as one of the repo's own people, and the reason in words for the log. */
+export interface Standing {
+  insider: boolean;
+  why: string;
+}
+
+/**
+ * Tells an insider from an outsider: the owner's own account, an account the
+ * forge reports as having write access, or a collaborator the owner allowed
+ * to answer the repo's board items is an insider; anyone else is an outsider.
+ * It is read from the forge, never from the issue's text, and asked once per
+ * account in a pass. Collaborator names are labels the owner typed, so one is
+ * matched to the account's username as a label.
+ */
+export function standingReader(state: RepoState, forge: Pick<WatchForge, "currentActor" | "hasWriteAccess">): (actor: Actor) => Promise<Standing> {
+  const known = new Map<number, Promise<Standing>>();
+  const read = async (actor: Actor): Promise<Standing> => {
+    const owner = await forge.currentActor();
+    if (owner !== null && sameActor(actor, owner)) return { insider: true, why: `${actor.username} is the account entail runs as, the owner's` };
+    if (state.collaborators.some((name) => sameName(name, actor.username))) return { insider: true, why: `${actor.username} is a collaborator the owner allowed to answer board items` };
+    if (await forge.hasWriteAccess(actor)) return { insider: true, why: `the forge reports write access for ${actor.username}` };
+    return { insider: false, why: `the forge reports no write access for ${actor.username}, and ${actor.username} is not the owner or a collaborator the owner allowed` };
+  };
+  return (actor) => {
+    let found = known.get(actor.id);
+    if (found === undefined) known.set(actor.id, (found = read(actor)));
+    return found;
+  };
 }
 
 /** The owner's word a judgment runs again on, with the call it answers. */
@@ -875,6 +941,13 @@ async function judgeIssue(context: JudgeContext, issue: Issue, trigger: Trigger,
   const call = settled.call;
   options.log?.info("judged", { repo, issue: issue.number, trigger, call: call.call, model: judgment.facts.model, costUsd: judgment.facts.estimatedCostUsd });
   logSettlement(options, repo, issue.number, judgment.call, settled);
+  // An outsider's issue waits for the owner whatever the confirm mode; the owner's own word, and the closing of a no again, do not.
+  const outsider = owner === null && state.outsiderGate && !(trigger === "reopen" && call.call === "no") && call.call !== "ask" && !state.confirm ? await context.standing(issue.author) : null;
+  const held = outsider !== null && !outsider.insider;
+  if (held) {
+    options.log?.info("outsider-issue-held", { repo, issue: issue.number, author: issue.author.username, call: call.call, reason: outsider.why });
+    options.print(`${name}: held for the owner's confirmation though confirm mode is off: the author is an outsider (${outsider.why})`);
+  }
   const why = owner === null ? trigger : owner.word.collaborator !== undefined ? `${owner.word.collaborator}'s answer, a collaborator's, ${ownerCallWords(owner.word)}` : `the owner's ${owner.word.kind}, ${ownerCallWords(owner.word)}`;
   options.print(`${name} (${why}): ${issue.title}\n${indent(formatCall(call))}`);
   return {
@@ -888,7 +961,8 @@ async function judgeIssue(context: JudgeContext, issue: Issue, trigger: Trigger,
     sha: reading.sha,
     call,
     // A no that stands on an issue reopened by someone else is not held for confirming again: entail closes it once more.
-    confirm: state.confirm && !(trigger === "reopen" && call.call === "no"),
+    confirm: (state.confirm && !(trigger === "reopen" && call.call === "no")) || held,
+    ...(held ? { outsider: true as const } : {}),
     owner: owner?.word ?? null,
     model: judgment.facts.model,
     effort,
@@ -1276,6 +1350,8 @@ async function recheckVision(context: JudgeContext, startEntries: readonly Entry
     // The owner's own word is never replaced by a ruling; any other question the re-check would send to the owner may be.
     const settled = call.owner !== null ? { call: judgment.call, ruling: null, notSettled: null } : settleByRuling(judgment.call, { entries: readLog(options.dataDirectory, repo), issueText: call.issueText, pins: reading.pins, now: now() });
     logSettlement(options, repo, number, judgment.call, settled);
+    // A call that waited for the owner because its author is an outsider still waits while the gate is on, whatever the moved call says.
+    const stillOutsider = call.outsider === true && state.outsiderGate && settled.call.call !== "ask";
     options.log?.info("rechecked", { repo, issue: number, from: previous, call: settled.call.call, model: judgment.facts.model, costUsd: judgment.facts.estimatedCostUsd });
     if (settled.call.call === previous) {
       record({ ...base, outcome: "held", judged: settled.call, ...facts });
@@ -1308,7 +1384,8 @@ async function recheckVision(context: JudgeContext, startEntries: readonly Entry
       sha: reading.sha,
       call: settled.call,
       // The owner made the earlier call: a change to it waits for them whatever the mode.
-      confirm: state.confirm || call.owner !== null,
+      confirm: state.confirm || call.owner !== null || stillOutsider,
+      ...(stillOutsider ? { outsider: true as const } : {}),
       owner: null,
       ...facts,
       recheck,
